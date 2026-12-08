@@ -40,6 +40,40 @@ func chooseLyrics(t *testing.T, tt *ui.Tester, item string) {
 	tt.Frame()
 }
 
+// Each tab's text still switches panes, while its arrow opens only that tab's
+// options without switching panes or changing the chosen lyrics view.
+func TestNowPlayingTabOptions(t *testing.T) {
+	a, tt := lyricToolsApp(t)
+	if err := tt.Click("Stage Style"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("Tilt"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.npPane != paneLyrics || a.settings.LyricsStage || a.settings.StageStyle != "tilt" {
+		t.Fatal("changing the stage style switched out of Lyrics or did not apply the style")
+	}
+	if err := tt.Click("Stage"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.npPane != paneStage || !a.settings.LyricsStage {
+		t.Fatal("the Stage tab did not switch to Stage")
+	}
+	chooseLyrics(t, tt, "Lyrics Settings…")
+	if a.npPane != paneStage || !a.settings.LyricsStage || a.settingsPage != "lyrics" {
+		t.Fatal("the Lyrics menu switched out of Stage or did not open Lyrics settings")
+	}
+	if err := tt.Click("Lyrics"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.npPane != paneLyrics || a.settings.LyricsStage {
+		t.Fatal("the Lyrics tab did not switch back to Lyrics")
+	}
+}
+
 // Applying edited lyrics persists the document without interrupting the audio or queue.
 func TestLyricToolsEditKeepsPlayback(t *testing.T) {
 	a, tt := lyricToolsApp(t)

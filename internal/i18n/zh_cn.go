@@ -403,6 +403,7 @@ var zhCN = map[string]string{
 	"Sparks":                                                                            "火花",
 	"Stage":                                                                             "律动",
 	"Stage Style":                                                                       "律动效果",
+	"Stage Style: %s":                                                                   "律动效果：%s",
 	"Standard":                                                                          "标准",
 	"Start Listening":                                                                   "开始收听",
 	"Stations":                                                                          "电台",

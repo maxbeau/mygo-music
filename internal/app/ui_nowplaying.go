@@ -323,11 +323,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *music.Track, art *artwork, accen
 		if a.npPane == paneStage {
 			// The stage takes the whole view: the lyrics are the show, the
 			// controls a slim bar at the foot.
-			a.npRise(reveal(npTabsRow(c, w), pointerIn), 0).Children(func() {
-				a.paneTabs(c)
-				a.stageStyleButton(c)
-				a.lyricOptionsButton(c)
-			})
+			a.npRise(reveal(npTabsRow(c, w), pointerIn), 0).Children(func() { a.paneTabs(c) })
 			a.stage(c, tr, accent)
 			a.stageBar(c, tr, art, accent)
 			return
@@ -352,12 +348,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *music.Track, art *artwork, accen
 		// the controls.
 		side = max(coverSize, 280)
 		padX := npSideX(w)
-		a.npRise(reveal(npTabsRow(c, w), pointerIn), 0).Children(func() {
-			a.paneTabs(c)
-			if tr.ShowID == "" {
-				a.lyricOptionsButton(c)
-			}
-		})
+		a.npRise(reveal(npTabsRow(c, w), pointerIn), 0).Children(func() { a.paneTabs(c) })
 		ui.Row(c).Grow(1).Padding(0, padX, 44, padX).Gap(72).AlignItems(ui.Stretch).Children(func() {
 			var coverTop float32
 			ui.Column(c).Width(side).Justify(ui.Center).Gap(0).Children(func() {
@@ -520,8 +511,46 @@ func (a *app) npTabs() []npTab {
 
 func (a *app) paneTabs(c *ui.Context) {
 	for _, t := range a.npTabs() {
-		a.paneTab(c, t.pane, t.label)
+		switch t.pane {
+		case paneLyrics:
+			options := T("Lyrics Options")
+			a.paneOptionsTab(c, t, options, options, a.lyricOptionsMenu)
+		case paneStage:
+			a.paneOptionsTab(c, t, T("Stage Style"), a.stageStyleTooltip(), a.stageStyleMenu)
+		default:
+			a.paneTab(c, t.pane, t.label)
+		}
 	}
+	if tr := a.pl.Current(); tr != nil && tr.ShowID == "" && a.npPane != paneWall {
+		a.lyricStatus(c)
+	}
+}
+
+// paneOptionsTab keeps switching panes and opening their options separate,
+// with the two targets sharing a pill so the arrow belongs to its tab.
+func (a *app) paneOptionsTab(c *ui.Context, tab npTab, options, tip string, build func(*ui.Menu)) {
+	row := ui.Row(c.Key(tab.pane)).Height(npTabsHeight).Radius(999).AlignItems(ui.Stretch)
+	fg := paneTabAppearance(row, a.npPane == tab.pane)
+	row.Children(func() {
+		label := ui.ButtonBase(c.Key("label")).Padding(0, 5, 0, 14).AlignItems(ui.Center).
+			Radius(999, 0, 0, 999).Label(tab.label)
+		label.Children(func() {
+			paneTabLabel(c, tab.label, fg)
+		})
+		if label.Clicked() {
+			a.choosePane(tab.pane)
+		}
+
+		arrow := ui.ButtonBase(c.Key("options")).Width(25).Radius(0, 999, 999, 0).
+			AlignItems(ui.Center).Justify(ui.Center).Label(options).Tooltip(tip)
+		arrowColor := fg
+		if arrow.Hovered() {
+			arrow.Background(white.Alpha(0.14))
+			arrowColor = white
+		}
+		arrow.Children(func() { ui.Icon(c, iconDown).Size(12, 12).TextColor(arrowColor) })
+		arrow.Menu(build)
+	})
 }
 
 // choosePane shows pane i in Now Playing, remembering lyrics or the stage,
@@ -596,18 +625,28 @@ func (a *app) stageBar(c *ui.Context, tr *music.Track, art *artwork, accent ui.C
 	})
 }
 
-func (a *app) paneTab(c *ui.Context, i int, label string) {
-	b := ui.ButtonBase(c.Key(i)).Padding(6, 14).Radius(999).FocusRing(false).Label(label)
+// paneTabAppearance gives simple and split tabs the same selection and hover.
+func paneTabAppearance(e ui.Element, selected bool) ui.Color {
 	bg, fg := ui.Transparent, white.Alpha(0.55)
-	if a.npPane == i {
+	if selected {
 		bg, fg = white.Alpha(0.14), white
-	} else if b.Hovered() {
+	} else if e.Hovered() {
 		bg = white.Alpha(0.06)
 	}
-	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
+	e.Background(e.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
+	return fg
+}
+
+func paneTabLabel(c *ui.Context, label string, fg ui.Color) {
+	ui.Text(c, label).FontSize(13).FontWeight(600).TextColor(fg)
+}
+
+func (a *app) paneTab(c *ui.Context, i int, label string) {
+	b := ui.ButtonBase(c.Key(i)).Padding(6, 14).Radius(999).FocusRing(false).Label(label)
+	fg := paneTabAppearance(b, a.npPane == i)
 	b.Children(func() {
+		paneTabLabel(c, label, fg)
 		if i != paneComments {
-			ui.Text(c, label).FontSize(13).FontWeight(600).TextColor(fg)
 			return
 		}
 		// The count rolls as it changes, from one song's to the next.
@@ -615,7 +654,6 @@ func (a *app) paneTab(c *ui.Context, i int, label string) {
 		if n > 0 {
 			text = " " + count(n)
 		}
-		ui.Text(c, label).FontSize(13).FontWeight(600).TextColor(fg)
 		rollCount(c, &a.tabCount, n, text, fg)
 	})
 	if b.Clicked() {

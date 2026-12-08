@@ -33,6 +33,37 @@ func TestStageStyleMenu(t *testing.T) {
 	}
 }
 
+// The stage arrow's tooltip follows the chosen style without opening its menu.
+func TestStageStyleTooltip(t *testing.T) {
+	a, tt := lyricToolsApp(t)
+	hover := func(want string) {
+		t.Helper()
+		tt.Move(600, 400)
+		tt.Advance(time.Second)
+		r, ok := tt.Find("Stage Style")
+		if !ok {
+			t.Fatal("stage options arrow is missing")
+		}
+		tt.Move(r.X+r.W/2, r.Y+r.H/2)
+		tt.Advance(time.Second)
+		if !tt.HasText(want) {
+			t.Fatalf("stage tooltip should report %q, got %q", want, tt.Texts())
+		}
+	}
+	hover("Stage Style: Flow")
+	if err := tt.Click("Stage Style"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("Steps"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	hover("Stage Style: Steps")
+	if tt.HasText("Stage Style: Flow") || a.npPane != paneLyrics {
+		t.Fatal("the previous style was still shown or changing style switched panes")
+	}
+}
+
 // Sparks in the stage's menu turns the sparks on, and again off, whatever
 // the style.
 func TestStageSparksMenu(t *testing.T) {

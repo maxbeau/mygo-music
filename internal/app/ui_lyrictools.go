@@ -10,71 +10,72 @@ import (
 	"mygo-music/internal/lyrics"
 )
 
-func (a *app) lyricOptionsButton(c *ui.Context) {
+func (a *app) lyricStatus(c *ui.Context) {
 	if source := a.pl.LyricsRecord().Data.Provider; source != "" {
 		ui.Text(c, T(source)).FontSize(11).TextColor(white.Alpha(0.5)).SingleLine()
 	}
 	if a.lyricTools.translating {
 		ui.Text(c, T("Translating…")).FontSize(11).TextColor(white.Alpha(0.6))
 	}
-	iconButton(c.Key("lyric-options"), iconMore, 18, white.Alpha(0.7), T("Lyrics Options")).Menu(func(m *ui.Menu) {
-		if a.canSearchLyrics(a.pl.Current()) {
-			if m.Item(T("Search Lyric Sources…")).Chosen() {
-				a.openLyricTools("search")
-			}
+}
+
+func (a *app) lyricOptionsMenu(m *ui.Menu) {
+	if a.canSearchLyrics(a.pl.Current()) {
+		if m.Item(T("Search Lyric Sources…")).Chosen() {
+			a.openLyricTools("search")
 		}
-		if m.Item(T("Edit Lyrics…")).Chosen() {
-			a.openLyricTools("edit")
+	}
+	if m.Item(T("Edit Lyrics…")).Chosen() {
+		a.openLyricTools("edit")
+	}
+	if m.Item(T("Import Lyrics…")).Chosen() {
+		a.importLyrics()
+	}
+	if m.Item(T("Copy Lyrics")).Chosen() {
+		copyText(lyrics.Export(a.pl.LyricsRecord().Data, false, 0))
+	}
+	if m.Item(T("Export LRC…")).Disabled(len(a.lyricLines()) == 0).Chosen() {
+		a.exportLyrics(true)
+	}
+	if m.Item(T("Export Text…")).Chosen() {
+		a.exportLyrics(false)
+	}
+	m.Separator()
+	if m.Item(T("Translate Lyrics")).Chosen() {
+		a.translateLyrics(false)
+	}
+	if m.Item(T("Translate Again")).Chosen() {
+		a.translateLyrics(true)
+	}
+	r := a.pl.LyricsRecord()
+	on := a.showRomanization(r)
+	if m.Item(T("Romanize This Song")).Checked(on).Chosen() {
+		on = !on
+		r.Romanize = &on
+		a.applyLyricRecord(r)
+		if on {
+			a.romanizeLyrics()
 		}
-		if m.Item(T("Import Lyrics…")).Chosen() {
-			a.importLyrics()
-		}
-		if m.Item(T("Copy Lyrics")).Chosen() {
-			copyText(lyrics.Export(a.pl.LyricsRecord().Data, false, 0))
-		}
-		if m.Item(T("Export LRC…")).Disabled(len(a.lyricLines()) == 0).Chosen() {
-			a.exportLyrics(true)
-		}
-		if m.Item(T("Export Text…")).Chosen() {
-			a.exportLyrics(false)
-		}
-		m.Separator()
-		if m.Item(T("Translate Lyrics")).Chosen() {
-			a.translateLyrics(false)
-		}
-		if m.Item(T("Translate Again")).Chosen() {
-			a.translateLyrics(true)
-		}
+	}
+	if m.Item(T("Adjust Lyric Timing…")).Chosen() {
+		a.openLyricTools("timing")
+	}
+	m.Separator()
+	if m.Item(T("Refresh Lyrics")).Chosen() {
+		a.pl.RetryLyrics()
+	}
+	if m.Item(T("Restore Automatic Lyrics")).Chosen() {
 		r := a.pl.LyricsRecord()
-		on := a.showRomanization(r)
-		if m.Item(T("Romanize This Song")).Checked(on).Chosen() {
-			on = !on
-			r.Romanize = &on
-			a.applyLyricRecord(r)
-			if on {
-				a.romanizeLyrics()
-			}
-		}
-		if m.Item(T("Adjust Lyric Timing…")).Chosen() {
-			a.openLyricTools("timing")
-		}
-		m.Separator()
-		if m.Item(T("Refresh Lyrics")).Chosen() {
-			a.pl.RetryLyrics()
-		}
-		if m.Item(T("Restore Automatic Lyrics")).Chosen() {
-			r := a.pl.LyricsRecord()
-			r.Manual = false
-			r.Data = lyrics.ParseDocument("")
-			r.Data.Provider = ""
-			a.applyLyricRecord(r)
-			a.pl.RetryLyrics()
-		}
-		if m.Item(T("Lyrics Settings…")).Chosen() {
-			a.settingsPage = "lyrics"
-			a.openSettings()
-		}
-	})
+		r.Manual = false
+		r.Data = lyrics.ParseDocument("")
+		r.Data.Provider = ""
+		a.applyLyricRecord(r)
+		a.pl.RetryLyrics()
+	}
+	if m.Item(T("Lyrics Settings…")).Chosen() {
+		a.settingsPage = "lyrics"
+		a.openSettings()
+	}
 }
 
 func (a *app) lyricToolsDialog(c *ui.Context) {
