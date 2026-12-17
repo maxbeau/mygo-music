@@ -88,7 +88,7 @@ func (c *Cache) find(source, id, quality string) (*os.File, *music.Stream, bool)
 			continue
 		}
 		var st music.Stream
-		if json.Unmarshal(meta, &st) != nil || !keepable(q, st.Type) {
+		if json.Unmarshal(meta, &st) != nil || !keepable(q, st.Type) || clearlyShortMP3(&st, st.Size) {
 			continue
 		}
 		f, err := os.Open(filepath.Join(c.dir, key+"."+st.Type))
@@ -141,6 +141,15 @@ func (c *Cache) part(st *music.Stream) *os.File {
 	return f
 }
 
+// clearlyShortMP3 guards streams with a known duration and bitrate against a
+// clean EOF after a small fragment. Allow plenty of room for VBR and padding.
+func clearlyShortMP3(st *music.Stream, size int64) bool {
+	if st.Type != "mp3" || st.Duration < 30000 || st.BitRate <= 0 {
+		return false
+	}
+	return float64(size)*8000/float64(st.BitRate) < float64(st.Duration)/2
+}
+
 // keep keeps the song of the stream st, n bytes, from the file part, which
 // is closed, and drops what is over the limit then. It's kept at the quality
 // the source says it is, or else the one asked for. It returns where the song
@@ -149,7 +158,7 @@ func (c *Cache) keep(source, id, quality string, st *music.Stream, part string, 
 	c.mu.Lock()
 	limit := c.limit
 	c.mu.Unlock()
-	if n > limit/4 {
+	if n > limit/4 || clearlyShortMP3(st, n) {
 		return part, false
 	}
 	kept := *st

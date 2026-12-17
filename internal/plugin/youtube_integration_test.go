@@ -3,6 +3,7 @@ package plugin
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -80,6 +81,39 @@ func TestYouTubePluginRuntime(t *testing.T) {
 	}
 	if len(continuations) != 2 || continuations[1] != "page-two" {
 		t.Fatalf("requests %+v", continuations)
+	}
+}
+
+// A current broadcast's explanation crosses the real plugin bridge without
+// launching a helper or being mistaken for a sign-in or setup failure.
+func TestYouTubeLivePlaybackRuntime(t *testing.T) {
+	dir := os.Getenv("YOUTUBE_PLUGIN_DIR")
+	if dir == "" {
+		t.Skip("set YOUTUBE_PLUGIN_DIR to the companion plugin checkout")
+	}
+	dir, _ = filepath.Abs(dir)
+	previous := http.DefaultTransport
+	defer func() { http.DefaultTransport = previous }()
+	http.DefaultTransport = youtubeTransport(func(r *http.Request) (*http.Response, error) {
+		var body string
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/visitor_id"):
+			body = `{"responseContext":{"visitorData":"fixture"}}`
+		case strings.HasSuffix(r.URL.Path, "/player"):
+			body = `{"playabilityStatus":{"status":"OK"},"videoDetails":{"isLive":true}}`
+		default:
+			t.Errorf("unexpected playback request %s", r.URL.Path)
+		}
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+	})
+	p, err := Load(dir, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	audio, err := p.Stream("live", "high")
+	if audio != nil || !errors.Is(err, music.ErrUnsupported) || music.Reason(err) != "Open this live broadcast on YouTube to listen" {
+		t.Fatalf("live playback returned %+v, %v", audio, err)
 	}
 }
 

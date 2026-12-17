@@ -726,8 +726,12 @@ func (p *Player) Duration() time.Duration {
 		return 0
 	case p.remote != nil && p.remote.duration > 0:
 		return p.remote.duration
-	case p.track.Duration > 0 || p.out == nil:
+	case p.track.Duration > 0:
 		return p.track.Length()
+	case p.info != nil && p.info.Duration > 0:
+		return time.Duration(p.info.Duration) * time.Millisecond
+	case p.out == nil:
+		return 0
 	}
 	return p.out.Duration() // a source that didn't say
 }
@@ -963,6 +967,9 @@ func (p *Player) loadFailed(source string, err error, at, skipped, dir int) {
 		return
 	}
 	p.err = errorText(err)
+	if errors.Is(err, music.ErrUnsupported) && music.Reason(err) != "" && p.Failed != nil {
+		p.Failed(source, err)
+	}
 	if errors.Is(err, music.ErrSignIn) || errors.Is(err, music.ErrSetup) {
 		p.playing = false
 		if p.Failed != nil {
@@ -986,6 +993,10 @@ func errorText(err error) string {
 	switch {
 	case errors.Is(err, errNoSource):
 		return i18n.T("The plugin of this song is gone")
+	case errors.Is(err, music.ErrUnsupported):
+		if reason := music.Reason(err); reason != "" {
+			return reason
+		}
 	case errors.Is(err, music.ErrUnavailable):
 		return i18n.T("This song isn't available")
 	case errors.Is(err, music.ErrSignIn):
@@ -1017,6 +1028,9 @@ func (p *Player) open(src music.Source, t music.Track, quality string, pre *ahea
 	ok := false
 	if pre != nil {
 		<-pre.done
+		if errors.Is(pre.err, music.ErrUnsupported) {
+			return nil, nil, pre.err
+		}
 		if pre.err == nil {
 			info, dl, ok = pre.info, pre.dl, true
 			if dl == nil {
@@ -1049,12 +1063,19 @@ func (p *Player) open(src music.Source, t music.Track, quality string, pre *ahea
 			dl = p.Cache.download(t.Source, t.ID, quality, info)
 		}
 	}
-	s, err := openStream(dl, t.Duration)
+	s, err := openStream(dl, streamDuration(t.Duration, info))
 	if err != nil {
 		dl.Close()
 		return nil, nil, err
 	}
 	return info, s, nil
+}
+
+func streamDuration(track int64, st *music.Stream) int64 {
+	if track > 0 || st == nil {
+		return track
+	}
+	return max(0, st.Duration)
 }
 
 // openFile opens a song on disk as a download that has all of it in.
@@ -1137,7 +1158,7 @@ func (p *Player) OpenAudio() (Audio, error) {
 		return nil, errors.New("player: nothing loaded")
 	}
 	dl, _ := p.stream.source()
-	return openShared(dl, p.track.Duration)
+	return openShared(dl, streamDuration(p.track.Duration, p.info))
 }
 
 // QueueVersion changes when another playback request supersedes this queue.

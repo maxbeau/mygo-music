@@ -20,6 +20,47 @@ func TestPlayEmptyQueue(t *testing.T) {
 	}
 }
 
+type playbackFixture struct {
+	nothing
+	path string
+}
+
+func (f playbackFixture) Stream(id, quality string) (*music.Stream, error) {
+	if id == "live" {
+		return nil, music.Fail(music.ErrUnsupported, "Open this live broadcast on YouTube to listen")
+	}
+	return &music.Stream{URL: music.FileURL(f.path), Type: "mp3", Duration: 2500}, nil
+}
+
+// A selected broadcast says why it cannot play, while ordinary tracks can
+// supply a missing timeline through their stream instead of their queue row.
+func TestPlaybackSourceDurationAndUnsupported(t *testing.T) {
+	ch := make(chan func(), 16)
+	p := New(func(fn func()) { ch <- fn })
+	defer p.stop()
+	path, err := filepath.Abs("testdata/seek.mp3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Source = func(string) music.Source { return playbackFixture{path: path} }
+	var notice string
+	p.Failed = func(_ string, err error) { notice = music.Reason(err) }
+	p.PlayTrack([]music.Track{{ID: "live", Source: "src"}, {ID: "song", Source: "src"}}, 0)
+	for p.Loading() {
+		next(t, ch)
+	}
+	if p.Playing() || p.Current().ID != "live" || notice == "" || p.Err() != notice {
+		t.Fatalf("selected broadcast: %v %q %q", p.Playing(), p.Err(), notice)
+	}
+	p.Next()
+	for p.Loading() {
+		next(t, ch)
+	}
+	if p.Current().ID != "song" || p.Duration() != 2500*time.Millisecond || p.Err() != "" {
+		t.Fatalf("next song: %q %v %q", p.Current().ID, p.Duration(), p.Err())
+	}
+}
+
 // silence is a long song of nothing.
 type silence struct{}
 

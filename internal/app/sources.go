@@ -282,9 +282,13 @@ func (a *app) actionFailed(lib *library, err error, msg string) {
 	}
 }
 
-// sourceFailed hears from the player that a source wants something of the
-// listener before it plays.
+// sourceFailed tells the listener why a source could not play a track.
 func (a *app) sourceFailed(source string, err error) {
+	if errors.Is(err, music.ErrUnsupported) {
+		log.Printf("source %s: %v", source, err)
+		a.toast = music.Reason(err)
+		return
+	}
 	if lib := a.libOf(source); lib != nil {
 		a.problem(lib, err, T("Couldn't play this song"))
 	}

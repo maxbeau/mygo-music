@@ -259,14 +259,15 @@ type NavItem struct {
 // Stream is audio the app plays itself: what a source of PlaybackStream
 // answers for a track.
 type Stream struct {
-	URL     string            `json:"url"`
-	Type    string            `json:"type"` // mp3, flac, ogg, wav, m4a or aac
-	Quality string            `json:"quality,omitempty"`
-	BitRate int               `json:"bitRate,omitempty"`
-	Size    int64             `json:"size,omitempty"`
-	Peak    float64           `json:"peak,omitempty"`
-	Gain    float64           `json:"gain,omitempty"`
-	Headers map[string]string `json:"headers,omitempty"`
+	URL      string            `json:"url"`
+	Type     string            `json:"type"` // mp3, flac, ogg, wav, m4a or aac
+	Quality  string            `json:"quality,omitempty"`
+	BitRate  int               `json:"bitRate,omitempty"`
+	Duration int64             `json:"duration,omitempty"` // milliseconds, if the stream source says
+	Size     int64             `json:"size,omitempty"`
+	Peak     float64           `json:"peak,omitempty"`
+	Gain     float64           `json:"gain,omitempty"`
+	Headers  map[string]string `json:"headers,omitempty"`
 }
 
 // Lyrics are a track's words: as LRC, the simple way, or as timed Lines, which
@@ -356,6 +357,18 @@ type Setting struct {
 	Help  string `json:"help,omitempty"`
 	// Link is where to get the value.
 	Link string `json:"link,omitempty"`
+	// Type is text (also the default), password, boolean or select. Unknown
+	// types remain editable as text, so older and newer manifests can coexist.
+	// Values are still strings: boolean writes "true"/"false"; select writes
+	// an option's Value. No defaults or migrations are applied to storage.
+	Type    string          `json:"type,omitempty"`
+	Options []SettingOption `json:"options,omitempty"`
+}
+
+// SettingOption separates a select's persisted value from its translated label.
+type SettingOption struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
 }
 
 // Info is how a source introduces itself.

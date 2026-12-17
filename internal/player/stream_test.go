@@ -225,6 +225,26 @@ func TestStreamIntoCache(t *testing.T) {
 	}
 }
 
+// A clean EOF after a small piece of a longer song must not poison its cache.
+func TestShortStreamIsNotCached(t *testing.T) {
+	b, err := os.ReadFile("testdata/seek.mp3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write(b)
+	}))
+	defer srv.Close()
+	c := NewCache(t.TempDir(), 1<<30)
+	st := &music.Stream{URL: srv.URL, Type: "mp3", BitRate: 192000, Duration: 260000}
+	dl := c.download("src", "short", "high", st)
+	defer dl.Close()
+	dl.waitFor(math.MaxInt64)
+	if _, _, ok := c.lookup("src", "short", "high"); ok {
+		t.Fatal("cached a fragment as the whole song")
+	}
+}
+
 // A stream whose type would lead out of the cache's folder is played but not
 // kept, nor is one asked for at a quality that would. They name the file, taken
 // as the source sent them, so a type of "/../../x" wrote the song and its JSON
